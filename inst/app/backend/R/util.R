@@ -184,3 +184,76 @@ seminr_version <- function() as.character(utils::packageVersion("seminr"))
 
 #' A possibly missing JSON value as a number (NA when absent).
 num_of <- function(x) if (is.null(x) || !length(x)) NA_real_ else suppressWarnings(as.numeric(x))
+
+# ---- Cross-loadings check -----------------------------------------------------------------------
+# An indicator should load more strongly on the construct it is assigned to than on any other
+# (Chin, 1998; Hair et al., 2022), by a margin of at least 0.1 (Gefen & Straub, 2005). The app marks
+# the offending cells in the results; the same check runs here so the exports can name them too.
+
+CROSS_LOADING_MARGIN <- 0.1
+
+#' Higher-order construct names, by the name of each of their dimensions: a dimension's indicators load on
+#' the higher-order construct as well, so its column is not a competing construct for them.
+cross_loading_parents <- function(constructs) {
+  name_of <- setNames(vapply(constructs, function(c) trimws(as.character(c$name %||% "")), ""),
+                      vapply(constructs, function(c) as.character(c$id %||% ""), ""))
+  out <- character(0)
+  for (h in constructs) for (d in as_chr_vec(h$dimensions)) {
+    dim_name <- if (d %in% names(name_of)) name_of[[d]] else ""
+    if (nzchar(dim_name)) out[dim_name] <- trimws(as.character(h$name %||% ""))
+  }
+  out
+}
+
+#' The indicators that do not clearly load most strongly on their own construct, worst first.
+#'
+#' `cl` is the cross-loadings matrix as a table (matrix_to_table()), `outer` the outer-model rows
+#' (construct, indicator, mode, higherOrder) and `constructs` the model's constructs, or just their names
+#' where the result carries no model (GSCA). Only construct columns are compared, so an interaction term's
+#' column is left out; Mode B (formative) indicators are reported separately, the criterion not applying to
+#' them. Strength is the size of the loading, so a negatively correlated indicator is not reported for that
+#' alone. Each finding has the indicator, its own construct and loading, the construct it fails to beat and
+#' the loading there, the difference, and "violation" (it loads at least as strongly elsewhere) or "narrow"
+#' (it leads, but by less than the margin).
+cross_loading_findings <- function(cl, outer, constructs = NULL, margin = CROSS_LOADING_MARGIN) {
+  none <- list(findings = list(), checked = 0L, skippedModeB = character(0))
+  if (is.null(cl) || !length(cl$rows) || !length(cl$columns)) return(none)
+  if (is.null(constructs)) constructs <- unique(vapply(outer, function(o) as.character(o$construct %||% ""), ""))
+  is_name <- vapply(constructs, function(c) is.character(c) && length(c) == 1, TRUE)
+  names_of <- trimws(vapply(constructs, function(c) as.character(if (is.character(c)) c else c$name %||% ""), ""))
+  parents <- if (all(is_name)) character(0) else cross_loading_parents(constructs[!is_name])
+  row_key <- cl$columns[[1]]$key
+  keys <- vapply(cl$columns, function(c) as.character(c$key), "")[-1]
+  keys <- keys[keys %in% names_of]
+  if (!length(keys)) return(none)
+  rows <- setNames(cl$rows, vapply(cl$rows, function(r) as.character(r[[row_key]] %||% ""), ""))
+  val <- function(r, k) { v <- suppressWarnings(as.numeric(r[[k]] %||% NA)); if (length(v) != 1 || !is.finite(v)) NA_real_ else v }
+  findings <- list(); checked <- 0L; skipped <- character(0)
+  for (o in outer) {
+    if (isTRUE(o$higherOrder)) next
+    con <- trimws(as.character(o$construct %||% "")); ind <- as.character(o$indicator %||% "")
+    if (!con %in% names_of || !ind %in% names(rows)) next
+    if (identical(as.character(o$mode %||% ""), "composite_b")) { skipped <- c(skipped, ind); next }
+    row <- rows[[ind]]
+    own <- val(row, con)
+    if (is.na(own)) next
+    checked <- checked + 1L
+    lead <- abs(own)
+    skip <- c(con, if (con %in% names(parents)) parents[[con]] else character(0))
+    others <- list()
+    for (k in keys[!keys %in% skip]) {
+      v <- val(row, k)
+      if (is.na(v) || lead - abs(v) >= margin) next
+      others[[length(others) + 1]] <- list(construct = k, loading = v, difference = lead - abs(v),
+                                           kind = if (lead - abs(v) <= 0) "violation" else "narrow")
+    }
+    if (!length(others)) next
+    others <- others[order(vapply(others, function(x) -abs(x$loading), 0))]
+    worst <- others[[1]]
+    findings[[length(findings) + 1]] <- list(indicator = ind, construct = con, ownLoading = own,
+                                             other = worst$construct, otherLoading = worst$loading,
+                                             difference = worst$difference, kind = worst$kind, others = others)
+  }
+  if (length(findings)) findings <- findings[order(vapply(findings, function(f) f$difference, 0))]
+  list(findings = findings, checked = checked, skippedModeB = skipped)
+}

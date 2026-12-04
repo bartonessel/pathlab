@@ -401,6 +401,7 @@ gsca_sheets <- function(res, project_name) {
                              RhoC = vapply(res$reliability, function(r) num_of(r$rhoC), 0), AVE = vapply(res$reliability, function(r) num_of(r$ave), 0)),
     "Congruence Index" = table_to_df(res$congruence),
     "Cross-loadings" = table_to_df(res$crossLoadings),
+    "Cross-loading findings" = cross_loading_df(res$crossLoadings, res$outer),
     "Fornell-Larcker" = table_to_df(res$fornellLarcker)
   )
   if (!is.null(res$htmt)) out$HTMT <- table_to_df(res$htmt)

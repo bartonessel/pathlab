@@ -395,9 +395,14 @@ jmv_tables <- function(el, out = list(), section = NULL) {
     if (!isTRUE(el$visible) || el$rowCount == 0) return(out)
     cols <- unname(Filter(function(cc) isTRUE(cc$visible), el$columns))   # unnamed: a JSON array
     nms <- vapply(cols, function(cc) cc$name, "")
+    # A "pc" column (% of Total, Cumulative %, % within a row) holds a proportion, which jamovi turns into a percentage
+    # only when it draws the cell. The percentage is made here instead, so the screen, the report, the publication
+    # tables and the workbook all read the same number as its heading promises.
+    pcs <- nms[vapply(cols, function(cc) "pc" %in% trimws(strsplit(cc$format %||% "", ",")[[1]]), TRUE)]
     rows <- lapply(seq_len(el$rowCount), function(i) {
       cells <- lapply(nms, function(nm) tryCatch(el$getCell(rowNo = i, nm), error = function(e) NULL))
       r <- setNames(lapply(cells, function(cl) stats_cell(cl$value)), nms)
+      for (nm in pcs) if (is.numeric(r[[nm]])) r[[nm]] <- 100 * r[[nm]]
       # Significance stars ("*", "**", "***") jmv adds as cell symbols: kept beside the numbers, which stay numeric.
       sym <- setNames(vapply(cells, function(cl) paste(cl$symbols, collapse = ""), ""), nms)
       if (any(nzchar(sym))) r$.sym <- as.list(sym[nzchar(sym)])
@@ -409,7 +414,8 @@ jmv_tables <- function(el, out = list(), section = NULL) {
     out[[length(out) + 1]] <- list(
       id = el$name, title = strip_html(el$title),
       columns = lapply(cols, function(cc) list(name = cc$name, title = strip_html(cc$title %||% ""), superTitle = strip_html(cc$superTitle %||% ""),
-                                               type = cc$type, pvalue = grepl("pvalue", cc$format %||% ""), combineBelow = isTRUE(cc$combineBelow))),
+                                               type = cc$type, pvalue = grepl("pvalue", cc$format %||% ""), combineBelow = isTRUE(cc$combineBelow),
+                                               percent = cc$name %in% pcs)),
       rows = rows, notes = as.list(unique(c(notes, fn))), section = section %||% "")
     return(out)
   }
@@ -849,6 +855,7 @@ stats_fmt <- function(v, col, html = TRUE) {
   if (is.null(v)) return(if (html) "&ndash;" else "–")
   if (is.character(v)) return(if (html) html_escape(v) else v)
   if (isTRUE(col$pvalue)) return(if (html) fmt_p(v) else pt_p(v, "apa"))
+  if (isTRUE(col$percent)) return(if (html) fmt(v, 1) else pt_num(v, 1))
   if (identical(col$type, "integer") || (is.numeric(v) && v == round(v) && abs(v) >= 1 && stats_int_name(col$name))) return(format(round(v)))
   if (html) fmt(v) else pt_num(v, 3)
 }
@@ -902,6 +909,7 @@ stats_pub_spec <- function(res, opts) {
     rows <- lapply(t$rows, function(r) stats_sym(vapply(t$columns, function(cc) {
       v <- r[[cc$name]]
       if (is.null(v)) "" else if (is.character(v)) strip_html(v) else if (isTRUE(cc$pvalue) || isTRUE(r$.p)) pt_p(v, lz)
+      else if (isTRUE(cc$percent)) pt_num(v, 1)
       else if (identical(cc$type, "integer") || isTRUE(r$.int) || (v == round(v) && stats_int_name(cc$name))) format(round(v)) else pt_num(v, d)
     }, ""), r, t$columns))
     # Repeated labels shown once (jamovi's combineBelow).
@@ -920,8 +928,8 @@ stats_pub_spec <- function(res, opts) {
 
 BF_SCALES <- c(medium = "medium", wide = "wide", ultrawide = "ultrawide")
 
-stats_col <- function(name, title, type = "number", superTitle = "", pvalue = FALSE, combineBelow = FALSE)
-  list(name = name, title = title, superTitle = superTitle, type = type, pvalue = pvalue, combineBelow = combineBelow)
+stats_col <- function(name, title, type = "number", superTitle = "", pvalue = FALSE, combineBelow = FALSE, percent = FALSE)
+  list(name = name, title = title, superTitle = superTitle, type = type, pvalue = pvalue, combineBelow = combineBelow, percent = percent)
 
 #' Bayesian Pearson correlations (BayesFactor::correlationBF) for every pair of variables (pairwise complete cases).
 run_bcorr <- function(d, o) {
@@ -1234,7 +1242,7 @@ run_plot_bar <- function(d, o) {
             else lapply(colnames(tb), function(l) list(name = l, values = as.list(conv(tb[, l], sum(tb[, l])))))
   rows <- if (is.null(lg)) lapply(seq_along(levels(x)), function(i) list(cat = levels(x)[i], count = as.integer(tb[i]), pct = 100 * as.integer(tb[i]) / sum(tb)))
           else unlist(lapply(colnames(tb), function(l) lapply(rownames(tb), function(r) list(series = l, cat = r, count = as.integer(tb[r, l]), pct = 100 * tb[r, l] / sum(tb[, l])))), recursive = FALSE)
-  cols <- c(if (!is.null(lg)) list(stats_col("series", o$group[1], "text", combineBelow = TRUE)), list(stats_col("cat", o$var, "text"), stats_col("count", "Count", "integer"), stats_col("pct", if (is.null(lg)) "% of total" else sprintf("%% within %s", o$group[1]))))
+  cols <- c(if (!is.null(lg)) list(stats_col("series", o$group[1], "text", combineBelow = TRUE)), list(stats_col("cat", o$var, "text"), stats_col("count", "Count", "integer"), stats_col("pct", if (is.null(lg)) "% of total" else sprintf("%% within %s", o$group[1]), percent = TRUE)))
   list(n = sum(keep), tables = list(list(id = "plot_counts", title = sprintf("Plotted values: counts of %s", o$var), columns = cols, rows = rows, notes = list())),
        plots = list(c(list(type = "means", style = "bar", var = o$var, xVar = o$var, legend = o$group[1] %||% "", categories = as.list(levels(x)), series = series, errorBars = "none"),
                       plot_titles(o, o$var, if (pct) "Percent" else "Count"))))

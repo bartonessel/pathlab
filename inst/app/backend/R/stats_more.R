@@ -316,9 +316,9 @@ run_mva <- function(d, o) {
   key <- apply(miss, 1, function(r) paste(ifelse(r, "M", "·"), collapse = " "))
   pt <- sort(table(key), decreasing = TRUE)
   t2 <- lapply(utils::head(names(pt), 20), function(k) list(pattern = k, n = as.integer(pt[[k]]), pct = 100 * pt[[k]] / n, nmiss = sum(strsplit(k, " ")[[1]] == "M")))
-  tables <- list(list(id = "mva_vars", title = "Missing Values by Variable", rows = t1, columns = list(stats_col("var", "", "text"), stats_col("n", "N valid", "integer"), stats_col("missing", "Missing", "integer"), stats_col("pct", "Missing %"), stats_col("mean", "Mean"), stats_col("sd", "SD")),
+  tables <- list(list(id = "mva_vars", title = "Missing Values by Variable", rows = t1, columns = list(stats_col("var", "", "text"), stats_col("n", "N valid", "integer"), stats_col("missing", "Missing", "integer"), stats_col("pct", "Missing %", percent = TRUE), stats_col("mean", "Mean"), stats_col("sd", "SD")),
                       notes = list(sprintf("Complete cases: %d of %d (%.1f%%). Missing cells: %.1f%%.", sum(stats::complete.cases(X)), n, 100 * mean(stats::complete.cases(X)), 100 * mean(miss)))),
-                 list(id = "mva_patterns", title = "Missing Data Patterns", rows = t2, columns = list(stats_col("pattern", paste(vars, collapse = " "), "text"), stats_col("n", "Cases", "integer"), stats_col("pct", "%"), stats_col("nmiss", "Variables missing", "integer")),
+                 list(id = "mva_patterns", title = "Missing Data Patterns", rows = t2, columns = list(stats_col("pattern", paste(vars, collapse = " "), "text"), stats_col("n", "Cases", "integer"), stats_col("pct", "%", percent = TRUE), stats_col("nmiss", "Variables missing", "integer")),
                       notes = list("M = missing, · = observed (columns in the order of the variables). The 20 most frequent patterns.")))
   if (any(miss) && length(vars) >= 2 && length(vars) <= 40) {
     em <- tryCatch(mvn_em(X), error = function(e) NULL)
@@ -351,7 +351,7 @@ run_mi <- function(d, o) {
   r2 <- tryCatch(mice::pool.r.squared(fits), error = function(e) NULL)
   tables <- list(
     list(id = "mi_summary", title = "Imputation Summary", rows = lapply(vars, function(v) list(var = v, missing = sum(is.na(d[[v]])), pct = 100 * mean(is.na(d[[v]])), method = imp$method[[make.names(v)]] %||% "")),
-         columns = list(stats_col("var", "", "text"), stats_col("missing", "Missing", "integer"), stats_col("pct", "Missing %"), stats_col("method", "Method", "text")),
+         columns = list(stats_col("var", "", "text"), stats_col("missing", "Missing", "integer"), stats_col("pct", "Missing %", percent = TRUE), stats_col("method", "Method", "text")),
          notes = list(sprintf("mice: %d imputed datasets, %d iterations, seed %d. Variables without missing values are used as predictors only.", m, imp$iteration, round(num_opt(o, "seed", 2026))))),
     list(id = "mi_pooled", title = paste("Pooled Linear Regression of", dep, "(Rubin's Rules)"), columns = c(coef_cols("t", 95), list(stats_col("df", "df"), stats_col("fmi", "FMI"))),
          rows = lapply(seq_len(nrow(s)), function(i) list(term = lab[i], b = s$estimate[i], se = s$std.error[i], stat = s$statistic[i], p = s$p.value[i], lower = s[["2.5 %"]][i], upper = s[["97.5 %"]][i], df = s$df[i], fmi = pl$pooled$fmi[i])),
@@ -420,7 +420,7 @@ run_meta <- function(d, o) {
     rows = list(list(item = "Q (df)", value = sprintf("%.2f (%d), p %s", fit$QE, fit$k - 1, pfmt(fit$QEp))), list(item = "I²", value = sprintf("%.1f%%", fit$I2 %||% NA)),
                 list(item = "H²", value = sprintf("%.2f", fit$H2 %||% NA)), list(item = "τ² (SE)", value = sprintf("%.4f (%.4f)", fit$tau2, fit$se.tau2 %||% NA)), list(item = "τ", value = sprintf("%.4f", sqrt(fit$tau2)))),
     notes = list("I²: 25% low, 50% moderate, 75% high heterogeneity (Higgins et al., 2003)."))
-  tables[[3]] <- list(id = "meta_studies", title = "Studies", columns = list(stats_col("study", "Study", "text"), stats_col("yi", "Effect"), stats_col("lower", "Lower", superTitle = "95% CI"), stats_col("upper", "Upper", superTitle = "95% CI"), stats_col("w", "Weight %")),
+  tables[[3]] <- list(id = "meta_studies", title = "Studies", columns = list(stats_col("study", "Study", "text"), stats_col("yi", "Effect"), stats_col("lower", "Lower", superTitle = "95% CI"), stats_col("upper", "Upper", superTitle = "95% CI"), stats_col("w", "Weight %", percent = TRUE)),
     rows = lapply(seq_len(nrow(es)), function(i) { se <- sqrt(es$vi[i]); list(study = study[i], yi = back(es$yi[i]), lower = back(es$yi[i] - 1.96 * se), upper = back(es$yi[i] + 1.96 * se), w = w[i]) }), notes = list())
   if (!isFALSE(opt(o, "bias", TRUE)) && fit$k >= 3) {
     eg <- tryCatch(metafor::regtest(fit), error = function(e) NULL); tf <- tryCatch(metafor::trimfill(fit), error = function(e) NULL); fsn <- tryCatch(metafor::fsn(es$yi, es$vi), error = function(e) NULL)
@@ -447,7 +447,7 @@ run_corresp <- function(d, o) {
   coords <- function(M, mass, type) lapply(seq_len(nrow(M)), function(i) c(list(type = type, cat = rownames(M)[i], mass = mass[i]), stats::setNames(as.list(M[i, 1:min(2, ncol(M))]), paste0("d", 1:min(2, ncol(M))))))
   rp <- fit$rowcoord %*% diag(fit$sv, nrow = length(fit$sv)); cp <- fit$colcoord %*% diag(fit$sv, nrow = length(fit$sv)); rownames(rp) <- fit$rownames; rownames(cp) <- fit$colnames
   tables <- list(list(id = "ca_inertia", title = "Correspondence Analysis: Inertia", rows = inertia,
-                      columns = list(stats_col("dim", "Dimension", "integer"), stats_col("sv", "Singular value"), stats_col("inertia", "Inertia"), stats_col("pct", "% of inertia"), stats_col("cum", "Cumulative %")),
+                      columns = list(stats_col("dim", "Dimension", "integer"), stats_col("sv", "Singular value"), stats_col("inertia", "Inertia"), stats_col("pct", "% of inertia", percent = TRUE), stats_col("cum", "Cumulative %", percent = TRUE)),
                       notes = list(sprintf("Total inertia %.4f; χ²(%d) = %.2f, p %s.", sum(ev), chi$parameter, chi$statistic, pfmt(chi$p.value)))),
                  list(id = "ca_coords", title = "Principal Coordinates", rows = c(coords(rp, fit$rowmass, r), coords(cp, fit$colmass, cc)),
                       columns = c(list(stats_col("type", "", "text", combineBelow = TRUE), stats_col("cat", "Category", "text"), stats_col("mass", "Mass")), lapply(1:min(2, ncol(rp)), function(i) stats_col(paste0("d", i), paste("Dim", i)))), notes = list()))
@@ -539,12 +539,12 @@ run_lda <- function(d, o) {
   ct <- table(Actual = dd$g, Predicted = pr)
   crow <- lapply(rownames(ct), function(a) c(list(actual = a), stats::setNames(as.list(as.integer(ct[a, ])), colnames(ct)), list(pct = 100 * ct[a, a] / sum(ct[a, ]))))
   list(tables = list(
-    list(id = "lda_fn", title = "Discriminant Functions", rows = wl, columns = list(stats_col("fn", "Function", "integer"), stats_col("eig", "% of variance"), stats_col("cancor", "Canonical r"), stats_col("wilks", "Wilks' Λ"), stats_col("chisq", "χ²"), stats_col("df", "df", "integer"), stats_col("p", "p", pvalue = TRUE)),
+    list(id = "lda_fn", title = "Discriminant Functions", rows = wl, columns = list(stats_col("fn", "Function", "integer"), stats_col("eig", "% of variance", percent = TRUE), stats_col("cancor", "Canonical r"), stats_col("wilks", "Wilks' Λ"), stats_col("chisq", "χ²"), stats_col("df", "df", "integer"), stats_col("p", "p", pvalue = TRUE)),
          notes = list("Wilks' Λ tests this and all later functions (Bartlett's χ²).")),
     list(id = "lda_coef", title = "Standardized Coefficients and Structure Matrix", rows = coefs,
          columns = c(list(stats_col("var", "", "text")), lapply(seq_len(k), function(i) stats_col(paste0("f", i), paste("Function", i), superTitle = "Standardized coefficients")), lapply(seq_len(k), function(i) stats_col(paste0("s", i), paste("Function", i), superTitle = "Structure correlations"))), notes = list()),
     list(id = "lda_class", title = paste0("Classification Results", if (isTRUE(opt(o, "cv", TRUE))) " (leave-one-out cross-validated)" else ""), rows = crow,
-         columns = c(list(stats_col("actual", "Actual group", "text")), lapply(colnames(ct), function(cn) stats_col(cn, cn, "integer", superTitle = "Predicted group")), list(stats_col("pct", "% correct"))),
+         columns = c(list(stats_col("actual", "Actual group", "text")), lapply(colnames(ct), function(cn) stats_col(cn, cn, "integer", superTitle = "Predicted group")), list(stats_col("pct", "% correct", percent = TRUE))),
          notes = list(sprintf("Overall %.1f%% correctly classified. Priors: %s.", 100 * sum(diag(ct)) / sum(ct), if (identical(opt(o, "prior", "equal"), "equal")) "equal" else "group sizes")))),
     plots = Filter(Negate(is.null), list(if (k >= 1) stats_png(function() { cols <- c("#1d4f86", "#c2410c", "#15803d", "#7c3aed", "#be185d", "#0e7490")
       if (k >= 2) graphics::plot(sc[, 1], sc[, 2], col = cols[as.integer(dd$g) %% 6 + 1], pch = 16, xlab = "Function 1", ylab = "Function 2", main = "") else graphics::stripchart(sc[, 1] ~ dd$g, method = "jitter", pch = 16, col = cols, xlab = "Function 1", main = "")

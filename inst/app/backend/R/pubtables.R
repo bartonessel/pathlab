@@ -44,6 +44,27 @@ pt_stars <- function(p) {
 }
 pt_ci <- function(lo, hi, d) paste0("[", pt_num(lo, d), ", ", pt_num(hi, d), "]")
 
+# The cross-loadings table's note, naming the indicators that do not load most strongly on the construct
+# they are assigned to (cross_loading_findings() in util.R finds them, as the results tab does).
+pt_cross_note <- function(chk, d, lz) {
+  if (!chk$checked) return("")
+  margin <- pt_num(CROSS_LOADING_MARGIN, 2, TRUE, lz)
+  listing <- function(fs) paste0(vapply(fs, function(f) sprintf("%s on %s (%s vs. %s)", f$indicator, f$other,
+                                                                pt_num(f$otherLoading, d, TRUE, lz), pt_num(f$ownLoading, d, TRUE, lz)), ""),
+                                 collapse = "; ")
+  viol <- Filter(function(f) identical(f$kind, "violation"), chk$findings)
+  narrow <- Filter(function(f) identical(f$kind, "narrow"), chk$findings)
+  gloss <- " (loading there vs. own loading)"           # once, on whichever sentence comes first
+  parts <- character(0)
+  if (length(viol)) parts <- c(parts, sprintf("Indicators that load at least as strongly on another construct as on the one they are assigned to%s: %s.",
+                                              gloss, listing(viol)))
+  if (length(narrow)) parts <- c(parts, sprintf("Indicators that lead on their own construct by less than %s%s: %s.",
+                                                margin, if (length(parts)) "" else gloss, listing(narrow)))
+  if (!length(parts)) parts <- sprintf("Every indicator loads most strongly on the construct it is assigned to, by a margin of at least %s.", margin)
+  if (length(chk$skippedModeB)) parts <- c(parts, "Mode B (formative) constructs are not assessed this way, so their indicators are left out of this check.")
+  paste0(" ", paste(parts, collapse = " "))
+}
+
 # One table: header labels, rows of character cells, alignment ("l"/"c"), notes, and layout hints.
 pt_table <- function(id, title, header, rows, notes = list(), merge = integer(0), bold = list(), align = NULL, label_cols = 1L, span = integer(0)) {
   if (!length(rows)) return(NULL)
@@ -187,9 +208,11 @@ pub_tables_spec <- function(res, opts) {
         pt_num(r[[keys[j]]], d, TRUE, lz)
       }, ""))
     })
+    chk <- cross_loading_findings(cl, outer, res$model$constructs)
     add(pt_table("crossloadings", "Cross-Loadings of the Indicators",
       c("Indicator", num_of_con(keys)), crows, bold = bold,
-      notes = list(paste0("Bold values are loadings on the assigned construct; each should exceed the indicator\u2019s loadings on all other constructs. Construct numbers: ",
+      notes = list(paste0("Bold values are loadings on the assigned construct; each should exceed the indicator\u2019s loadings on all other constructs by at least ",
+                          pt_num(CROSS_LOADING_MARGIN, 2, TRUE, lz), " (Gefen & Straub, 2005).", pt_cross_note(chk, d, lz), " Construct numbers: ",
                           paste0(match(keys, all_cons), " = ", pretty(keys), collapse = "; "), ".", int_note))))
   }
 
@@ -510,6 +533,13 @@ render_pub_tables <- function(res, opts, work_dir, project_name = "PathLab SEM p
 }
 
 # ---- Background rendering (Quarto takes 10-25 s; the API stays responsive) ---------------------------
+# The backend files the worker needs, in order: each one is sourced into a fresh R session, so a file
+# whose top-level code calls on another (stats_more.R builds its dispatch list from latent_more.R) must
+# come after it, and none may be left out, or the worker stops before it renders anything.
+PUB_WORKER_FILES <- c("util.R", "exports.R", "pubtables.R", "reports_extra.R", "fimix.R", "invariance.R",
+                      "model_spec.R", "analysis.R", "cbsem.R", "gsca.R", "lpa.R", "qca.R", "ml.R", "stats.R",
+                      "panel.R", "latent_more.R", "stats_more.R", "gpower.R", "soper.R")
+
 start_pub_tables <- function(proj, result_json, opts, project_name) {
   avail <- pub_tables_available()
   if (!isTRUE(avail$available)) {
@@ -522,14 +552,14 @@ start_pub_tables <- function(proj, result_json, opts, project_name) {
   dir <- file.path(proj$dir, "pubtables", id)
   dir.create(dir, recursive = TRUE, showWarnings = FALSE)
   writeLines(result_json, file.path(dir, "result.json"), useBytes = TRUE)
-  proc <- callr::r_bg(function(backend_dir, dir, opts, project_name) {
+  proc <- callr::r_bg(function(backend_dir, dir, opts, project_name, files) {
     BACKEND_DIR <<- backend_dir
-    for (f in c("util.R", "exports.R", "pubtables.R", "reports_extra.R", "fimix.R", "invariance.R", "model_spec.R", "analysis.R", "cbsem.R", "gsca.R", "lpa.R", "qca.R", "ml.R", "stats.R", "panel.R", "stats_more.R", "gpower.R", "soper.R")) source(file.path(backend_dir, "R", f), local = FALSE)
+    for (f in files) source(file.path(backend_dir, "R", f), local = FALSE)
     res <- jsonlite::fromJSON(file.path(dir, "result.json"), simplifyVector = FALSE)
     out <- tryCatch(c(list(status = "completed"), render_pub_tables(res, opts, file.path(dir, "out"), project_name)),
                     error = function(e) list(status = "failed", message = sanitize_message(conditionMessage(e))))
     jsonlite::write_json(out, file.path(dir, "status.json"), auto_unbox = TRUE)
-  }, args = list(backend_dir = BACKEND_DIR, dir = dir, opts = opts, project_name = project_name),
+  }, args = list(backend_dir = BACKEND_DIR, dir = dir, opts = opts, project_name = project_name, files = PUB_WORKER_FILES),
      stdout = NULL, stderr = file.path(dir, "worker.log"), supervise = TRUE)
   proj$pubjobs[[id]] <- list(id = id, dir = dir, process = proc, format = opts$format, startedAt = now_iso())
   list(id = id, status = "running", format = opts$format)
