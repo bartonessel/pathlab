@@ -192,6 +192,17 @@ num_of <- function(x) if (is.null(x) || !length(x)) NA_real_ else suppressWarnin
 
 CROSS_LOADING_MARGIN <- 0.1
 
+#' What to do about a marked cross-loading, in the same words the results tables use on hover:
+#' `violation` for an indicator another construct matched or beat, `narrow` for one whose lead is
+#' smaller than the margin. Used by the APA note and the Excel findings sheet.
+CROSS_LOADING_ADVICE <- list(
+  violation = paste0("Decide in each case whether the indicator belongs to the construct it is assigned to. Removing it and estimating again is the ",
+                     "usual answer; it is kept where the construct would lose part of what it measures. Read HTMT, reliability and AVE again either ",
+                     "way, because two constructs that overlap are not made distinct by dropping one indicator."),
+  narrow = paste0("Keep the indicator, which still loads most strongly on its own construct, only by less than the margin; report the margin and ",
+                  "read HTMT and the Fornell–Larcker criterion rather than changing the model.")
+)
+
 #' Higher-order construct names, by the name of each of their dimensions: a dimension's indicators load on
 #' the higher-order construct as well, so its column is not a competing construct for them.
 cross_loading_parents <- function(constructs) {

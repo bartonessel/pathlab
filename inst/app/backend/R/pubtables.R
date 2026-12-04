@@ -56,10 +56,10 @@ pt_cross_note <- function(chk, d, lz) {
   narrow <- Filter(function(f) identical(f$kind, "narrow"), chk$findings)
   gloss <- " (loading there vs. own loading)"           # once, on whichever sentence comes first
   parts <- character(0)
-  if (length(viol)) parts <- c(parts, sprintf("Indicators that load at least as strongly on another construct as on the one they are assigned to%s: %s.",
-                                              gloss, listing(viol)))
-  if (length(narrow)) parts <- c(parts, sprintf("Indicators that lead on their own construct by less than %s%s: %s.",
-                                                margin, if (length(parts)) "" else gloss, listing(narrow)))
+  if (length(viol)) parts <- c(parts, sprintf("Indicators that load at least as strongly on another construct as on the one they are assigned to%s: %s. %s",
+                                              gloss, listing(viol), CROSS_LOADING_ADVICE$violation))
+  if (length(narrow)) parts <- c(parts, sprintf("Indicators that lead on their own construct by less than %s%s: %s. %s",
+                                                margin, if (length(parts)) "" else gloss, listing(narrow), CROSS_LOADING_ADVICE$narrow))
   if (!length(parts)) parts <- sprintf("Every indicator loads most strongly on the construct it is assigned to, by a margin of at least %s.", margin)
   if (length(chk$skippedModeB)) parts <- c(parts, "Mode B (formative) constructs are not assessed this way, so their indicators are left out of this check.")
   paste0(" ", paste(parts, collapse = " "))

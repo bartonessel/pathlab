@@ -1,6 +1,6 @@
 # Exports: XLSX workbook (full precision) and self-contained HTML report.
 
-PATHLAB_VERSION <- "1.5.22"
+PATHLAB_VERSION <- "1.6.10"
 # Release code names, one per major version: 1.0.0 up to 2.0.0 is "Gauss"; 0.x has none (as in frontend/src/lib/version.ts).
 PATHLAB_CODENAMES <- c(`1` = "Gauss")
 PATHLAB_CODENAME <- unname(PATHLAB_CODENAMES[sub("[.].*$", "", PATHLAB_VERSION)])
@@ -53,23 +53,26 @@ table_to_df <- function(tab) {
 # strongly on the construct it is assigned to, named with both loadings (cross_loading_findings() in
 # util.R applies the criterion, as the results tab and the APA tables do).
 CROSS_LOADING_SHEET_COLS <- c("Indicator", "Assigned construct", "Loading on assigned construct",
-                              "Loads on", "Loading there", "Difference", "Finding")
+                              "Loads on", "Loading there", "Difference", "Finding", "What to do")
 cross_loading_df <- function(cl, outer, constructs = NULL) {
   chk <- cross_loading_findings(cl, outer, constructs)
-  row <- function(ind, con, own, other, there, diff, finding)
-    setNames(data.frame(ind, con, own, other, there, diff, finding, stringsAsFactors = FALSE), CROSS_LOADING_SHEET_COLS)
+  row <- function(ind, con, own, other, there, diff, finding, advice = "")
+    setNames(data.frame(ind, con, own, other, there, diff, finding, advice, stringsAsFactors = FALSE), CROSS_LOADING_SHEET_COLS)
   if (!chk$checked) return(setNames(data.frame(matrix(character(0), ncol = length(CROSS_LOADING_SHEET_COLS)), stringsAsFactors = FALSE), CROSS_LOADING_SHEET_COLS))
   parts <- list()
   for (f in chk$findings) for (o in f$others) parts[[length(parts) + 1]] <- row(
     f$indicator, f$construct, f$ownLoading, o$construct, o$loading, o$difference,
     if (identical(o$kind, "violation")) "Cross-loading: loads at least as strongly on this construct as on its own"
-    else sprintf("Narrow margin: leads by less than %s", format(CROSS_LOADING_MARGIN)))
+    else sprintf("Narrow margin: leads by less than %s", format(CROSS_LOADING_MARGIN)),
+    if (identical(o$kind, "violation")) CROSS_LOADING_ADVICE$violation else CROSS_LOADING_ADVICE$narrow)
   if (!length(parts)) parts[[1]] <- row("None", "", NA_real_, "", NA_real_, NA_real_,
-    sprintf("No cross-loadings: every indicator loads most strongly on the construct it is assigned to, by a margin of at least %s", format(CROSS_LOADING_MARGIN)))
+    sprintf("No cross-loadings: every indicator loads most strongly on the construct it is assigned to, by a margin of at least %s", format(CROSS_LOADING_MARGIN)),
+    "Nothing to do.")
   con_of <- setNames(vapply(outer, function(o) as.character(o$construct %||% ""), ""),
                      vapply(outer, function(o) as.character(o$indicator %||% ""), ""))
   for (ind in chk$skippedModeB) parts[[length(parts) + 1]] <- row(
-    ind, unname(con_of[ind]), NA_real_, "", NA_real_, NA_real_, "Not assessed: Mode B (formative) measurement")
+    ind, unname(con_of[ind]), NA_real_, "", NA_real_, NA_real_, "Not assessed: Mode B (formative) measurement",
+    "Read the indicator weights and their collinearity (VIF) instead; cross-loadings do not apply to Mode B.")
   do.call(rbind, parts)
 }
 
