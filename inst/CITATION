@@ -3,7 +3,7 @@ bibentry(
   title = "PathLab SEM",
   author = person("Harry Barton", "Essel"),
   year = "2026",
-  note = "Version 1.7.1 [Computer software]",
+  note = "Version 1.7.5 [Computer software]",
   url = "https://pathlab-sem.github.io",
-  textVersion = "Essel, H. B. (2026). PathLab SEM (Version 1.7.1) [Computer software]. Retrieved from https://pathlab-sem.github.io"
+  textVersion = "Essel, H. B. (2026). PathLab SEM (Version 1.7.5) [Computer software]. Retrieved from https://pathlab-sem.github.io"
 )
